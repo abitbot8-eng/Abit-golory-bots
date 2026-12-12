@@ -1,3 +1,4 @@
+
 plugins {
     id("com.android.application")
 }
@@ -39,6 +40,11 @@ android {
     buildFeatures {
         buildConfig = true
     }
+}
+
+configurations.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk7")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
 }
 
 dependencies {
