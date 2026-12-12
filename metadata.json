@@ -1,0 +1,6 @@
+{
+  "name": "ABIT FFYT GUILD BOTS",
+  "description": "Futuristic guild bot orchestration platform with Firebase Authentication, isolated Python worker execution, access key licensing, ZIP package management, and real-time WebSocket terminal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
