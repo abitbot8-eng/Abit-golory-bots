@@ -348,14 +348,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToUser }) => {
       let targetUser = currentEmail === OWNER_ADMIN_EMAIL ? current : null;
 
       if (!targetUser) {
-        const inIframe = window.self !== window.top;
-        if (!inIframe) {
-          sessionStorage.removeItem('abit_admin_logged_out');
-          await signInWithRedirect(auth, googleProvider);
-          return;
+        try {
+          const res = await signInWithPopup(auth, googleProvider);
+          targetUser = res.user;
+        } catch (popupErr) {
+          const code = (popupErr as { code?: string })?.code || '';
+          const inIframe = window.self !== window.top;
+          if (
+            !inIframe &&
+            (code === 'auth/popup-blocked' ||
+              code === 'auth/network-request-failed' ||
+              code === 'auth/operation-not-supported-in-this-environment')
+          ) {
+            sessionStorage.removeItem('abit_admin_logged_out');
+            await signInWithRedirect(auth, googleProvider);
+            return;
+          }
+          throw popupErr;
         }
-        const res = await signInWithPopup(auth, googleProvider);
-        targetUser = res.user;
       }
       await verifyGoogleUserAsOwner(targetUser);
     } catch (err) {
@@ -363,10 +373,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onBackToUser }) => {
       if (
         code === 'auth/popup-blocked' ||
         code === 'auth/popup-closed-by-user' ||
+        code === 'auth/network-request-failed' ||
         code === 'auth/operation-not-supported-in-this-environment'
       ) {
         setShowGoogleFallback(true);
-        setAuthError('Google popup blocked or closed. Use Redirect Login or Open in New Tab.');
+        setAuthError('Google login window interrupted. Tap Redirect Login or Open in New Tab.');
       } else {
         setAuthError(err instanceof Error ? err.message : 'Owner Google sign-in failed');
       }

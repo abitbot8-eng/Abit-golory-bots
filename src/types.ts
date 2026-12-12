@@ -128,3 +128,16 @@ export interface AuditLogRecord {
   details: string;
   created_at: number;
 }
+
+declare global {
+  interface Window {
+    AbitAndroidBridge?: {
+      isAndroidApp: () => boolean;
+      hasOverlayPermission: () => boolean;
+      requestOverlayPermission: () => void;
+      minimizeToWheel: () => void;
+      hideWheelOverlay: () => void;
+    };
+  }
+}
+

@@ -15,9 +15,31 @@ import {
   Shield,
   LogOut,
   SendHorizontal,
+  X,
 } from 'lucide-react';
 import type { AppUser, LogEntry, UserRuntimeSnapshot } from '../types';
 import { AccessKeyModal } from './AccessKeyModal';
+
+const SpinWheelArt: React.FC<{ size?: 'sm' | 'lg' }> = ({ size = 'sm' }) => {
+  const dimClass = size === 'lg' ? 'w-16 h-16' : 'w-4 h-4';
+  return (
+    <svg
+      viewBox="0 0 64 64"
+      className={`${dimClass} shrink-0 animate-[spin_6s_linear_infinite]`}
+      aria-hidden="true"
+    >
+      <circle cx="32" cy="32" r="29" fill="#060914" stroke="#22d3ee" strokeWidth="3" />
+      <path d="M32 32 L32 4 A28 28 0 0 1 56.2 18 Z" fill="#06b6d4" opacity="0.85" />
+      <path d="M32 32 L56.2 18 A28 28 0 0 1 56.2 46 Z" fill="#a855f7" opacity="0.85" />
+      <path d="M32 32 L56.2 46 A28 28 0 0 1 32 60 Z" fill="#ef4444" opacity="0.85" />
+      <path d="M32 32 L32 60 A28 28 0 0 1 7.8 46 Z" fill="#10b981" opacity="0.85" />
+      <path d="M32 32 L7.8 46 A28 28 0 0 1 7.8 18 Z" fill="#3b82f6" opacity="0.85" />
+      <path d="M32 32 L7.8 18 A28 28 0 0 1 32 4 Z" fill="#f59e0b" opacity="0.85" />
+      <circle cx="32" cy="32" r="28" fill="none" stroke="#ffffff" strokeOpacity="0.25" strokeWidth="1.5" />
+      <circle cx="32" cy="32" r="11" fill="#03050c" stroke="#22d3ee" strokeWidth="2.5" />
+    </svg>
+  );
+};
 
 interface UserDashboardProps {
   user: AppUser;
@@ -149,6 +171,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
   const [sendingCmd, setSendingCmd] = useState(false);
   const [cmdHistory, setCmdHistory] = useState<string[]>([]);
   const [historyIdx, setHistoryIdx] = useState(-1);
+  const [isWheelMinimized, setIsWheelMinimized] = useState(false);
+  const [wheelCorner, setWheelCorner] = useState<'br' | 'bl' | 'tr' | 'tl'>('br');
 
   const terminalEndRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -449,6 +473,22 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
     window.setTimeout(() => setCopiedLogs(false), 1800);
   };
 
+  const handleSpinWheelClick = () => {
+    if (window.AbitAndroidBridge?.isAndroidApp?.()) {
+      if (!window.AbitAndroidBridge.hasOverlayPermission()) {
+        setFeedback({
+          type: 'success',
+          text: 'Allow "Display over other apps" permission, then tap ABIT BOTS wheel again.',
+        });
+        window.AbitAndroidBridge.requestOverlayPermission();
+        return;
+      }
+      window.AbitAndroidBridge.minimizeToWheel();
+      return;
+    }
+    setIsWheelMinimized(true);
+  };
+
   const botStatus = snapshot?.botStatus || 'STOPPED';
   const activeKey = snapshot?.accessKey;
   const activePkg = snapshot?.activePackage;
@@ -461,6 +501,63 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
       : botStatus === 'EXPIRED' || botStatus === 'ERROR'
       ? 'text-red-300 border-red-400/50 bg-red-500/15'
       : 'text-slate-300 border-slate-700 bg-slate-900/90';
+
+  if (isWheelMinimized) {
+    const cornerClass =
+      wheelCorner === 'br'
+        ? 'bottom-5 right-5'
+        : wheelCorner === 'bl'
+        ? 'bottom-5 left-5'
+        : wheelCorner === 'tr'
+        ? 'top-5 right-5'
+        : 'top-5 left-5';
+
+    const cycleCorner = () => {
+      setWheelCorner((prev) =>
+        prev === 'br' ? 'bl' : prev === 'bl' ? 'tl' : prev === 'tl' ? 'tr' : 'br'
+      );
+    };
+
+    return (
+      <div className="relative h-[100dvh] w-full overflow-hidden bg-[#03050c] flex items-center justify-center p-6">
+        <div className={`fixed ${cornerClass} z-50 flex flex-col items-center gap-1.5 select-none`}>
+          <div className="relative group">
+            <button
+              type="button"
+              onClick={() => setIsWheelMinimized(false)}
+              title="Tap to reopen ABIT FFYT Console"
+              className="relative w-20 h-20 rounded-full p-1 rgb-border-animated rgb-glow-cyan flex items-center justify-center active:scale-95 transition-transform"
+            >
+              <div className="w-full h-full rounded-full bg-[#060914] flex flex-col items-center justify-center relative overflow-hidden">
+                <SpinWheelArt size="lg" />
+                <span className="absolute inset-0 flex items-center justify-center text-[8px] font-display font-extrabold tracking-tight text-white bg-black/55 rounded-full w-9 h-9 m-auto border border-cyan-400/60 leading-tight text-center">
+                  ABIT
+                  <br />
+                  BOTS
+                </span>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsWheelMinimized(false)}
+              aria-label="Cut Floating Wheel"
+              title="Cut / Close Floating Wheel"
+              className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-red-600 border border-red-300 text-white flex items-center justify-center shadow-lg hover:bg-red-500"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={cycleCorner}
+            className="text-[10px] font-mono text-cyan-300/80 hover:text-cyan-200"
+          >
+            Move Corner
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#03050c] flex items-center justify-center sm:p-4">
@@ -621,24 +718,28 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
           <section className="flex-1 min-h-0 p-[1.5px] rounded-2xl rgb-border-animated rgb-glow-cyan">
             <div className="w-full h-full bg-[#020408] rounded-[14.5px] flex flex-col overflow-hidden">
               {/* Termux Window Bar */}
-              <div className="shrink-0 px-3.5 py-2 bg-[#080E1C] border-b border-cyan-500/20 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="flex items-center gap-1 shrink-0" aria-hidden="true">
-                    <span className="w-2 h-2 rounded-full bg-red-500/80" />
-                    <span className="w-2 h-2 rounded-full bg-amber-400/80" />
-                    <span className="w-2 h-2 rounded-full bg-cyan-400/80" />
-                  </div>
+              <div className="shrink-0 px-3 py-2 bg-[#080E1C] border-b border-cyan-500/20 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <TerminalIcon className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <span className="font-mono text-[11px] text-cyan-200 truncate">
-                    termux://abit-guild-worker
+                    termux://abit
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    onClick={handleSpinWheelClick}
+                    title="Minimize to Floating ABIT BOTS Spin Wheel"
+                    className="px-2 py-1 rounded bg-gradient-to-r from-cyan-500/20 via-purple-500/20 to-red-500/20 border border-cyan-400/50 text-[10px] font-display font-bold text-cyan-100 hover:border-cyan-300 flex items-center gap-1 whitespace-nowrap shrink-0"
+                  >
+                    <SpinWheelArt size="sm" />
+                    <span>ABIT BOTS</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleCopyLogs}
-                    className="px-2 py-1 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono text-slate-300 hover:text-white flex items-center gap-1"
+                    className="px-2 py-1 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono text-slate-300 hover:text-white flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
                     {copiedLogs ? (
                       <Check className="w-3 h-3 text-emerald-400" />
@@ -650,7 +751,7 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                   <button
                     type="button"
                     onClick={handleClearLogs}
-                    className="px-2 py-1 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono text-slate-300 hover:text-red-300 flex items-center gap-1"
+                    className="px-2 py-1 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] font-mono text-slate-300 hover:text-red-300 flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Clear</span>

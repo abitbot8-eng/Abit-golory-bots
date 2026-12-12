@@ -25,12 +25,14 @@ interface AuthScreenProps {
   onOpenAdmin: () => void;
   onEmailAuthSuccess: (user: AppUser) => void;
   onGoogleAuthSuccess: (fbUser: FirebaseUser) => void;
+  initialError?: string | null;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onOpenAdmin,
   onEmailAuthSuccess,
   onGoogleAuthSuccess,
+  initialError = null,
 }) => {
   const [mode, setMode] = useState<AuthMode>('login');
   const [displayName, setDisplayName] = useState('');
@@ -39,7 +41,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [notice, setNotice] = useState<string | null>(null);
   const [showGoogleFallback, setShowGoogleFallback] = useState(false);
 
@@ -48,19 +50,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     switch (code) {
       case 'auth/popup-blocked':
         setShowGoogleFallback(true);
-        return 'Popup blocked in preview frame. Allow popups or tap Open in New Tab below.';
+        return 'Popup blocked. Allow popups or tap Redirect Login below to open accounts.google.com.';
       case 'auth/popup-closed-by-user':
         setShowGoogleFallback(true);
-        return 'Google sign-in popup closed before selecting Gmail. Try again or Open in New Tab.';
+        return 'Google sign-in window closed before choosing an account. Try again or tap Redirect Login.';
       case 'auth/cancelled-popup-request':
-        return 'Google sign-in popup already open.';
+        return 'Google sign-in window is already open.';
+      case 'auth/network-request-failed':
+        setShowGoogleFallback(true);
+        return 'Network check blocked Firebase popup. Tap Redirect Login below to open accounts.google.com directly, or check your internet/VPN.';
       case 'auth/unauthorized-domain':
         setShowGoogleFallback(true);
         return `Domain "${window.location.hostname}" is not authorized in Firebase Console.`;
       case 'auth/operation-not-supported-in-this-environment':
       case 'auth/internal-error':
         setShowGoogleFallback(true);
-        return 'Embedded browser blocked Google popup. Tap Open in New Tab or use Email Login.';
+        return 'Browser blocked embedded Google popup. Tap Redirect Login or Open in New Tab.';
       default:
         return err instanceof Error ? err.message : 'Google authentication failed.';
     }
@@ -72,14 +77,40 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     setNotice(null);
     setShowGoogleFallback(false);
     try {
-      const inIframe = window.self !== window.top;
-      if (!inIframe) {
-        await signInWithRedirect(auth, googleProvider);
-        return;
-      }
-      const result = await signInWithPopup(auth, googleProvider);
-      if (result.user) {
-        onGoogleAuthSuccess(result.user);
+      try {
+        const result = await signInWithPopup(auth, googleProvider);
+        if (result.user) {
+          onGoogleAuthSuccess(result.user);
+          return;
+        }
+      } catch (firstErr) {
+        const code = (firstErr as { code?: string })?.code || '';
+        const inIframe = window.self !== window.top;
+        if (code === 'auth/network-request-failed') {
+          await new Promise((r) => setTimeout(r, 450));
+          try {
+            const retryRes = await signInWithPopup(auth, googleProvider);
+            if (retryRes.user) {
+              onGoogleAuthSuccess(retryRes.user);
+              return;
+            }
+          } catch (retryErr) {
+            if (!inIframe) {
+              await signInWithRedirect(auth, googleProvider);
+              return;
+            }
+            throw retryErr;
+          }
+        }
+        if (
+          !inIframe &&
+          (code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment')
+        ) {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        }
+        throw firstErr;
       }
     } catch (err) {
       setError(mapFirebaseAuthError(err));

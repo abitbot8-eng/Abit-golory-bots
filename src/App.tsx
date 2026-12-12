@@ -36,6 +36,7 @@ function toAppUserFromFirebase(fbUser: FirebaseUser): AppUser {
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<AppUser | null>(null);
+  const [authRedirectError, setAuthRedirectError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
     window.location.hash === '#admin' ? 'admin' : 'dashboard'
   );
@@ -68,9 +69,16 @@ export default function App() {
 
     const bootstrapSession = async () => {
       try {
-        await getRedirectResult(auth).catch(() => null);
-      } catch {
-        // Ignore redirect result errors
+        const redirectRes = await getRedirectResult(auth);
+        if (active && redirectRes?.user) {
+          setUser(toAppUserFromFirebase(redirectRes.user));
+          setAuthRedirectError(null);
+        }
+      } catch (err) {
+        if (active) {
+          const msg = err instanceof Error ? err.message : 'Google sign-in redirect failed.';
+          setAuthRedirectError(msg);
+        }
       }
 
       if (!auth.currentUser) {
@@ -159,8 +167,13 @@ export default function App() {
       <ErrorBoundary>
         <AuthScreen
           onOpenAdmin={() => navigateView('admin')}
-          onEmailAuthSuccess={(appUser) => setUser(appUser)}
+          initialError={authRedirectError}
+          onEmailAuthSuccess={(appUser) => {
+            setAuthRedirectError(null);
+            setUser(appUser);
+          }}
           onGoogleAuthSuccess={(fbUser) => {
+            setAuthRedirectError(null);
             setUser(toAppUserFromFirebase(fbUser));
             void syncUserProfileToFirestore(fbUser).catch(() => null);
           }}
